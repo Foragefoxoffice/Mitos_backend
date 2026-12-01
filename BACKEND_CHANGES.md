@@ -2,6 +2,10 @@
 
 Running notes of changes made to files in this `backend/` directory. Newest entries at the top.
 
+## 2026-12-01 — HOTFIX: server crashed on start (favQuestionRoutes duplicate import)
+
+- `src/routes/favQuestionRoutes.js`: `requireOwnUser` was imported twice (from `utils/profileAccess` AND added by mistake to the `authMiddleware` import line) → `SyntaxError: Identifier 'requireOwnUser' has already been declared` → whole API down on deploy (no login). Removed it from the `authMiddleware` line. Verified: every `src/routes/*.js` loads, `node server.js` boots. Jest didn't catch it because no test requires this route file.
+
 ## 2026-11-28 (4) — Free trial length follows the admin `trial_days` setting
 
 - `src/utils/trialDays.js` (+ test): `trialDaysFrom(value)` → whole days 1–90, else 10.
