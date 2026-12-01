@@ -1,4 +1,5 @@
 const prisma = require("../utils/prisma");
+const { trialDaysFrom } = require("../utils/trialDays");
 
 
 const crypto = require("crypto");
@@ -148,7 +149,11 @@ exports.startFreeTrial = async (req, res) => {
       return res.status(400).json({ message: "Trial already used" });
     }
 
-    const trialEnd = addDays(10);
+    // Length from admin settings (same number the trial popups show); fails safe to 10.
+    const setting = await prisma.appsetting
+      .findUnique({ where: { key: "trial_days" }, select: { value: true } })
+      .catch(() => null);
+    const trialEnd = addDays(trialDaysFrom(setting?.value));
 
     await prisma.user.update({
       where: { id: userId },

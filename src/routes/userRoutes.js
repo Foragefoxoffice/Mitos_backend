@@ -15,6 +15,7 @@ const {
 } = require("../controllers/userController");
 
 const { authenticateUser, verifyAdmin, verifyUser } = require("../middlewares/authMiddleware");
+const { requireSelfOrAdmin } = require("../utils/profileAccess");
 
 const router = express.Router();
 
@@ -25,7 +26,9 @@ router.get("/me", authenticateUser, getCurrentUser);
 router.delete("/me", authenticateUser, deleteMyAccount);
 
 // ✅ Users can update their own profile (Requires authentication and same user ID)
-router.put("/update-profile/:id", upload.single("profile"), updateUser);
+// Must be logged in, and only your own profile (or admin). Auth runs before
+// multer so unauthorised uploads are never saved. See utils/profileAccess.js.
+router.put("/update-profile/:id", authenticateUser, requireSelfOrAdmin, upload.single("profile"), updateUser);
 
 // 🔒 Admin Routes (Restricted to Admins only)
 // Deleted-account contact blocks — must stay above "/:id" routes.

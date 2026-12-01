@@ -1,4 +1,5 @@
 const prisma = require("../utils/prisma");
+const { loadPlayAccess, TEST_LOCKED } = require("../utils/testSeriesAccess");
 
 
 const multer = require("multer");
@@ -976,7 +977,7 @@ const getPublishedTestsForUser = async (req, res) => {
         subjectConfigs: true,
         _count: { select: { questions: true } },
       },
-      orderBy: { order: "asc" },
+      orderBy: [{ order: "asc" }, { id: "asc" }], // id tie-break = same "first test" as the access guard
     });
     res.json(tests);
   } catch (error) {
@@ -1034,6 +1035,11 @@ const getTodaysDailyChallengeTest = async (req, res) => {
 const getTestForPlay = async (req, res) => {
   const { testId } = req.params;
   try {
+    // Only owners / free / Daily Challenge / the free first test (utils/testSeriesAccess.js)
+    const access = await loadPlayAccess(prisma, req.user, testId);
+    if (!access.test) return res.status(404).json({ message: "Test not found or not published" });
+    if (!access.allowed) return res.status(403).json({ ...TEST_LOCKED, packageId: access.test.packageId });
+
     const test = await prisma.testseriestest.findUnique({
       where: { id: Number(testId), isPublished: true },
       include: {
@@ -1170,6 +1176,10 @@ async function saveResult(req, res) {
   try {
     const userId = req.user.id;
     const { testId, score, totalMarks, correct, wrong, unanswered, accuracy, timeTaken, userAnswers, resultsBySubject, resultsByType } = req.body;
+    // A fake result for a locked test would unlock GET /results/:testId's answer key.
+    const access = await loadPlayAccess(prisma, req.user, testId);
+    if (!access.test) return res.status(404).json({ error: 'Test not found' });
+    if (!access.allowed) return res.status(403).json({ ...TEST_LOCKED, packageId: access.test.packageId });
     const result = await prisma.testseriesresult.upsert({
       where: { userId_testId: { userId, testId: Number(testId) } },
       create: {
@@ -1291,6 +1301,10 @@ async function updateReattemptAnswers(req, res) {
     const userId = req.user.id;
     const testId = Number(req.params.testId);
     const { userAnswers: newAnswers } = req.body;
+
+    const access = await loadPlayAccess(prisma, req.user, testId);
+    if (!access.test) return res.status(404).json({ error: 'Test not found' });
+    if (!access.allowed) return res.status(403).json({ ...TEST_LOCKED, packageId: access.test.packageId });
 
     const existing = await prisma.testseriesresult.findUnique({
       where: { userId_testId: { userId, testId } },

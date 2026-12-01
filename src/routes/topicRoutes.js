@@ -1,4 +1,5 @@
 const express = require("express");
+const { authenticateUser, authorizeRole } = require("../middlewares/authMiddleware");
 const {
   createTopic,
   editTopic,
@@ -12,9 +13,12 @@ const {
 
 const router = express.Router();
 
-router.post("/", createTopic);
-router.put("/:id", editTopic);
-router.delete("/:id", deleteTopic);
+// Security fix 2026-11-27: admin-only writes. These had no auth (or only
+// authenticateUser, which lets token-less guests through) — anyone could
+// edit/delete content, coupons, prices, settings.
+router.post("/", authenticateUser, authorizeRole(["admin"]), createTopic);
+router.put("/:id", authenticateUser, authorizeRole(["admin"]), editTopic);
+router.delete("/:id", authenticateUser, authorizeRole(["admin"]), deleteTopic);
 router.get("/", getAllTopics); // Get all
 router.get("/by-chapter-with-counts/:chapterId", getTopicsByChapterWithCounts); // Get topics with counts
 router.get("/:id", getTopicById); // Get by ID

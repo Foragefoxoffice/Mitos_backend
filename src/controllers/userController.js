@@ -205,7 +205,8 @@ const updateUser = async (req, res) => {
     if (body.className !== undefined) {
       const v = String(body.className).trim();
       const map = { "11": "CLASS_11", "12": "CLASS_12", REPEATER: "REPEATER" };
-      const normalized = map[v] || v;
+      // case-insensitive: the app sends "Repeater" (was rejected with 400)
+      const normalized = map[v.toUpperCase()] || v.toUpperCase();
 
       const allowed = new Set(["CLASS_11", "CLASS_12", "REPEATER"]);
       if (!allowed.has(normalized)) {

@@ -44,6 +44,9 @@ const upload = multer({
 });
 
 // Routes
+// Security fix 2026-11-27: admin-only writes. These had no auth (or only
+// authenticateUser, which lets token-less guests through) — anyone could
+// edit/delete content, coupons, prices, settings.
 router.post("/", authenticateUser, authorizeRole(["admin"]), upload.single("pdf"), createPDF);
 router.get("/", authenticateUser, getAllPDFs);
 router.get("/:id", authenticateUser, getPDFById);
@@ -51,7 +54,7 @@ router.get("/portion/:portionId", authenticateUser, getPDFsByPortion);
 router.get("/subject/:subjectId", authenticateUser, getPDFsBySubject);
 router.get("/chapter/:chapterId", authenticateUser, getPDFsByChapter);
 router.get("/topic/:topicId", getPDFsByTopic);
-router.delete("/:id", authenticateUser, deletePDF);
+router.delete("/:id", authenticateUser, authorizeRole(["admin"]), deletePDF);
 router.get("/chapters/:chapterId/topics-with-topic-pdfs", getTopicsWithTopicPDFsByChapter);
-router.patch("/:id/premium", updatePdfPremium);
+router.patch("/:id/premium", authenticateUser, authorizeRole(["admin"]), updatePdfPremium);
 module.exports = router;

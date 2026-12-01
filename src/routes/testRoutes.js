@@ -1,19 +1,20 @@
 const express = require("express");
 const { createTestResult, getAllTestResults, getTestResultsByUser,getLeaderboard  } = require("../controllers/testController");
 const { authenticateUser, authorizeRole } = require("../middlewares/authMiddleware");
+const { requireOwnUser } = require("../utils/profileAccess");
 
 const router = express.Router();
 
-// Create a new test result (Only authenticated users)
-router.post("/", createTestResult);
+// Save a test result — logged-in user, for their own userId only (2026-11-28:
+// was fully public, so anyone could post results for any student).
+router.post("/", authenticateUser, requireOwnUser, createTestResult);
 
-// Get all test results (Only admin)
-router.get("/", authenticateUser, authorizeRole(["admin","user"]), getAllTestResults);
+// Every student's results — admin only (was open to all students).
+router.get("/", authenticateUser, authorizeRole(["admin"]), getAllTestResults);
 
-// Get all test res authenticateUser, authorizeRole(["admin", "user"]),ults (Only admin)
 router.get("/leaders", authenticateUser, authorizeRole(["admin","user"]), getLeaderboard);
 
-// Get test results for a specific user (User can see their own results)
-router.get("/:userId", authenticateUser, authorizeRole(["admin", "user"]), getTestResultsByUser);
+// A student's results — their own only (admins: any).
+router.get("/:userId", authenticateUser, authorizeRole(["admin", "user"]), requireOwnUser, getTestResultsByUser);
 
 module.exports = router;

@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { authenticateUser } = require("../middlewares/authMiddleware");
+const { authenticateUser, authorizeRole } = require("../middlewares/authMiddleware");
 
 
 const ctrl = require("../controllers/neetPlanController");
@@ -42,6 +42,7 @@ router.get(
 router.post(
   "/",
   authenticateUser,
+  authorizeRole(["admin"]),
   ctrl.createNeetPlan
 );
 
@@ -53,6 +54,7 @@ router.post(
 router.put(
   "/:id",
   authenticateUser,
+  authorizeRole(["admin"]),
   ctrl.updateNeetPlan
 );
 
@@ -64,6 +66,7 @@ router.put(
 router.post(
   "/price",
   authenticateUser,
+  authorizeRole(["admin"]),
   ctrl.upsertNeetPlanPrice
 );
 
@@ -73,6 +76,7 @@ router.post(
 router.patch(
   "/:id/toggle",
   authenticateUser,
+  authorizeRole(["admin"]),
   ctrl.toggleNeetPlan
 );
 
@@ -82,6 +86,7 @@ router.patch(
 router.patch(
   "/price/:id/toggle",
   authenticateUser,
+  authorizeRole(["admin"]),
   ctrl.toggleNeetPlanPrice
 );
 
@@ -91,6 +96,7 @@ router.patch(
 router.delete(
   "/:id",
   authenticateUser,
+  authorizeRole(["admin"]),
   ctrl.deleteNeetPlan
 );
 

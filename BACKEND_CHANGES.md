@@ -2,6 +2,46 @@
 
 Running notes of changes made to files in this `backend/` directory. Newest entries at the top.
 
+## 2026-11-28 (4) — Free trial length follows the admin `trial_days` setting
+
+- `src/utils/trialDays.js` (+ test): `trialDaysFrom(value)` → whole days 1–90, else 10.
+- `src/controllers/subscriptionController.js` `startFreeTrial`: was always 10 days; now reads `appsetting.trial_days` (currently "10", so no change today). Keeps the trial popups (app + web, which show `trial_days`) and the actual grant in sync. Setting lookup failure → 10.
+
+## 2026-11-28 (3) — Profile class accepts any case
+
+- `src/controllers/userController.js` (profile update): `className` is now matched case-insensitively. The app sends `"Repeater"`, which was rejected with 400 "Invalid class selected." (only `REPEATER` matched). Web settings now also edits class (`11` / `12` / `REPEATER`).
+
+## 2026-11-28 (2) — SECURITY: test results locked to their owner
+
+- `src/routes/testRoutes.js`:
+  - `POST /api/tests` (save result) was **public** — anyone could save results for any userId (leaderboard rigging, error-book injection). Now `authenticateUser, requireOwnUser` (body.userId must be the caller; admins allowed).
+  - `GET /api/tests` (every student's results) was open to all students → admin only.
+  - `GET /api/tests/:userId` → `requireOwnUser` added (own results only; admin panel unaffected).
+- Test: `src/routes/testResultGuard.test.js`. App + web already send their own userId with a token → no client change needed.
+
+## 2026-11-28 — SECURITY: error book + favourites only for their owner
+
+- `src/utils/profileAccess.js` — new `requireOwnUser` middleware (+5 tests): `:userId` param or `body.userId` must be the logged-in user (admins allowed); guests 401, others 403.
+- Applied in `src/routes/errorBookRoutes.js` (GET, DELETE question, POST rebuild), `src/routes/favQuestionRoutes.js`, `src/routes/favTsQuestionRoutes.js` (GET/POST/DELETE). Before: any logged-in student could read/change/rebuild ANOTHER student's error book or favourites by changing the id. App unaffected (always sends its own userId).
+
+## 2026-11-27 (5) — SECURITY: test-series play/save/reattempt access guard
+
+- New `src/utils/testSeriesAccess.js` (+ `.test.js`, 11 tests): `canPlayTest` / `loadPlayAccess` / `TEST_LOCKED`. Allowed = admin | package price 0 | Daily Challenge package | owns package | owns bundle | package's free FIRST test (lowest `order` among all its tests — the app's index 0).
+- `src/controllers/testSeriesController.js` — `getTestForPlay`, `saveResult`, `updateReattemptAnswers` now 404 (no test) / 403 `{code:"TEST_LOCKED"}` before doing anything. Before: any logged-in user could fetch any published paid test WITH answers, or post a fake result to unlock `GET /results/:testId`'s answer key. `GET /results/:testId` unchanged (existing results stay viewable).
+- New `src/routes/testSeriesGuard.test.js` — HTTP test (mocked prisma): locked play 403, free first test 200, locked save/reattempt 403.
+- App-safe: the app only plays free / owned / Daily Challenge (price 0 on prod) / first tests.
+- Review fixes: 403 body now includes `packageId` (web shows the Buy popup even on a direct link); non-numeric/missing test id → 404 instead of a Prisma 500; `getPublishedTestsForUser` orders by `[order, id]` so the "free first test" matches the guard when two tests share an `order`.
+
+## 2026-11-27 (4) — SECURITY: admin-only write routes + profile update auth
+
+Found during the web-parity review. These routes had NO auth, or only `authenticateUser` (which lets token-less guests through as role "guest"), so anyone on the internet could change data:
+
+- `src/routes/userRoutes.js` + new `src/utils/profileAccess.js` (+ test) — `PUT /users/update-profile/:id` now `authenticateUser > requireSelfOrAdmin` before multer: only the logged-in user themselves (or an admin). Before: anyone could edit any user's name/phone/photo by id.
+- Admin-only (`authenticateUser, authorizeRole(["admin"])`, before multer) on every create/update/delete in: `subjectRoutes`, `chapterRoutes`, `topicRoutes`, `portionRoutes`, `questionTypeRoutes`, `bannerRoutes`, `newsRoutes` (incl. upload-content-image), `pdfRoutes` (DELETE, PATCH premium), `couponRoutes` (create/list/update/toggle/delete — `/validate` stays student-accessible), `neetPlanRoutes` (all writes — prices!), `settingRoutes` (PUT), `wrongQuestionRoutes` (PATCH status), `razorpayLiveTest` (live-test order/verify).
+- New `src/routes/adminRouteGuards.test.js` — real express+http test: 14 routes × (no token, student token) all rejected before the DB.
+- GET routes unchanged (public reads still work for app/web).
+- **Deploy order:** deploy ADMIN first (it now attaches the admin token to raw fetch/axios calls — `admin/src/utils/authFetch.js`), THEN backend + `pm2 restart`. Backend first = admin banner/news/types edits 401 until admin is deployed (no student impact).
+
 ## 2026-11-27 (3) — Migrations applied to prod DB
 
 - Root cause of "OTP still sent to deleted accounts": `.gitignore` has `*.sql`, so migration files never reach GitHub/the server — server `migrate deploy` said "No migration found". The `deleted_contact` table didn't exist, so the (fail-open) check let everything through.
