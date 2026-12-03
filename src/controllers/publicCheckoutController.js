@@ -10,6 +10,7 @@ const { isContactBlocked, DELETED_CONTACT_ERROR } = require("../utils/deletedCon
 const {
   parseCartItems,
   evaluateCoupon,
+  couponScopeFor,
   buildQuote,
   buildReceipt,
 } = require("../services/checkoutPricing");
@@ -75,9 +76,6 @@ exports.validateCoupon = async (req, res) => {
 
     const parsedItems = parseCartItems(items);
     const lines = await resolveCartLines(prisma, parsedItems);
-    if (!lines.some((line) => line.type === "PLAN")) {
-      throw new CheckoutError(400, "Coupons apply to NEET plans only");
-    }
 
     const account = req.checkoutUserId
       ? await prisma.user.findUnique({ where: { id: req.checkoutUserId } })
@@ -87,7 +85,7 @@ exports.validateCoupon = async (req, res) => {
     const dbCoupon = await prisma.coupon.findUnique({ where: { code: String(coupon).toUpperCase() } });
     const usedByUser = dbCoupon ? await usedByUserFor(dbCoupon.id, account, normalizedPhone) : 0;
 
-    const evaluation = evaluateCoupon(dbCoupon, { usedByUser });
+    const evaluation = evaluateCoupon(dbCoupon, { usedByUser, scope: couponScopeFor(lines) });
     if (!evaluation.ok) throw new CheckoutError(400, evaluation.message);
 
     const quote = buildQuote(lines, dbCoupon);
@@ -122,12 +120,9 @@ exports.createOrder = async (req, res) => {
     const { coupon } = req.body;
     let dbCoupon = null;
     if (coupon) {
-      if (!lines.some((line) => line.type === "PLAN")) {
-        throw new CheckoutError(400, "Coupons apply to NEET plans only");
-      }
       dbCoupon = await prisma.coupon.findUnique({ where: { code: String(coupon).toUpperCase() } });
       const usedByUser = dbCoupon ? await usedByUserFor(dbCoupon.id, account, phone) : 0;
-      const evaluation = evaluateCoupon(dbCoupon, { usedByUser });
+      const evaluation = evaluateCoupon(dbCoupon, { usedByUser, scope: couponScopeFor(lines) });
       if (!evaluation.ok) throw new CheckoutError(400, evaluation.message);
     }
 

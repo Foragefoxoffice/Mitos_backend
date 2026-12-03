@@ -2,6 +2,22 @@
 
 Running notes of changes made to files in this `backend/` directory. Newest entries at the top.
 
+## 2026-12-03 (2) — Public checkout: several test-series add-ons + coupon on the whole order (app parity)
+
+- `src/services/checkoutPricing.js`:
+  - `parseCartItems`: a cart may now hold any number of distinct `TS_PACKAGE`s (deduped, max 50) instead of 1 — same choices as the app's TestSeriesUpsellScreen. Bundle still replaces packages.
+  - `buildQuote`: the coupon now discounts the WHOLE order (plan + test series), like the app's `createCombinedOrder` (since 2026-11-24). Was: plan line only. Test-series-only carts unchanged (whole subtotal).
+- No controller / fulfilment change: `resolveCartLines` and `fulfillCheckoutOrder` already loop over every line (each package is granted).
+- Tests: `checkoutPricing.test.js` updated (multi-package, whole-order percentage/flat). Full jest 347/347, routes load, server boots. No migration.
+- Web: checkout shows an "Add test series" picker when a plan is in the cart; links accept `package=5,6`.
+
+## 2026-12-03 — Public checkout: test-series coupons on test-series-only carts
+
+- `src/services/checkoutPricing.js`: new `couponScopeFor(lines)` — cart with a NEET plan → `PREMIUM`, test-series-only cart → `TEST_SERIES`. `evaluateCoupon(coupon, { scope })` now requires the coupon's scope to match (old coupons with no scope = PREMIUM; default scope PREMIUM so existing callers behave the same). `buildQuote`: plan cart → discount on the PLAN line (unchanged); test-series-only cart → discount on the whole subtotal (was: no discount).
+- `src/controllers/publicCheckoutController.js` (`/api/public/checkout/coupon/validate` + `/order`): removed the "Coupons apply to NEET plans only" rejection; both pass `scope: couponScopeFor(lines)`. NEET-plan coupon on a test-series cart → 400 "This coupon is not valid for test series".
+- Tests: `checkoutPricing.test.js` (+6, one old "no discount without PLAN" case replaced). Full jest 345/345, all routes load, `server.js` boots.
+- No migration. Web: checkout page now shows the coupon box for every cart.
+
 ## 2026-12-01 — HOTFIX: server crashed on start (favQuestionRoutes duplicate import)
 
 - `src/routes/favQuestionRoutes.js`: `requireOwnUser` was imported twice (from `utils/profileAccess` AND added by mistake to the `authMiddleware` import line) → `SyntaxError: Identifier 'requireOwnUser' has already been declared` → whole API down on deploy (no login). Removed it from the `authMiddleware` line. Verified: every `src/routes/*.js` loads, `node server.js` boots. Jest didn't catch it because no test requires this route file.

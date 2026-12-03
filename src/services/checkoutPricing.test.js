@@ -4,6 +4,7 @@ const {
   evaluateCoupon,
   computeDiscount,
   buildQuote,
+  couponScopeFor,
   buildReceipt,
 } = require("./checkoutPricing");
 
@@ -48,13 +49,23 @@ describe("parseCartItems", () => {
     ).toThrow(CheckoutError);
   });
 
-  it("throws for more than 1 package", () => {
-    expect(() =>
+  // App parity (TestSeriesUpsellScreen): several test series as add-ons.
+  it("allows several different packages, deduping repeats", () => {
+    expect(
       parseCartItems([
         { type: "TS_PACKAGE", packageId: 1 },
+        { type: "TS_PACKAGE", packageId: 2 },
         { type: "TS_PACKAGE", packageId: 1 },
       ])
-    ).toThrow(CheckoutError);
+    ).toEqual([
+      { type: "TS_PACKAGE", packageId: 1 },
+      { type: "TS_PACKAGE", packageId: 2 },
+    ]);
+  });
+
+  it("throws for an absurd number of packages", () => {
+    const many = Array.from({ length: 51 }, (_, i) => ({ type: "TS_PACKAGE", packageId: i + 1 }));
+    expect(() => parseCartItems(many)).toThrow(CheckoutError);
   });
 
   it("allows a plan plus a package", () => {
@@ -129,14 +140,53 @@ describe("computeDiscount", () => {
   });
 });
 
+describe("couponScopeFor", () => {
+  it("is PREMIUM when the cart has a plan", () => {
+    expect(couponScopeFor([{ type: "PLAN" }, { type: "TS_PACKAGE" }])).toBe("PREMIUM");
+  });
+  it("is TEST_SERIES for a test-series-only cart", () => {
+    expect(couponScopeFor([{ type: "TS_PACKAGE" }])).toBe("TEST_SERIES");
+    expect(couponScopeFor([{ type: "TS_BUNDLE" }])).toBe("TEST_SERIES");
+  });
+});
+
+describe("evaluateCoupon scope", () => {
+  const now = new Date("2026-06-01");
+  it("rejects a test-series coupon on a plan cart (default scope)", () => {
+    expect(evaluateCoupon({ isActive: true, scope: "TEST_SERIES" }, { now }).ok).toBe(false);
+  });
+  it("accepts a test-series coupon on a test-series cart", () => {
+    expect(evaluateCoupon({ isActive: true, scope: "TEST_SERIES" }, { now, scope: "TEST_SERIES" })).toEqual({ ok: true });
+  });
+  it("rejects a NEET-plan coupon on a test-series cart with a clear message", () => {
+    expect(evaluateCoupon({ isActive: true, scope: "PREMIUM" }, { now, scope: "TEST_SERIES" })).toEqual({
+      ok: false, message: "This coupon is not valid for test series",
+    });
+    expect(evaluateCoupon({ isActive: true }, { now, scope: "TEST_SERIES" }).ok).toBe(false); // old coupons = PREMIUM
+  });
+});
+
 describe("buildQuote", () => {
-  it("applies the coupon to the PLAN line only", () => {
+  // App parity (createCombinedOrder): coupon on the WHOLE order.
+  it("applies a percentage coupon to plan + test series together", () => {
     const lines = [
       { type: "PLAN", amount: 1000 },
       { type: "TS_PACKAGE", amount: 500 },
+      { type: "TS_PACKAGE", amount: 500 },
     ];
-    const coupon = { type: "flat", value: 100 };
-    expect(buildQuote(lines, coupon)).toEqual({
+    expect(buildQuote(lines, { type: "percentage", value: 10 })).toEqual({
+      originalAmount: 2000,
+      discountAmount: 200,
+      finalAmount: 1800,
+    });
+  });
+
+  it("applies a flat coupon once to the whole order", () => {
+    const lines = [
+      { type: "PLAN", amount: 1000 },
+      { type: "TS_BUNDLE", amount: 500 },
+    ];
+    expect(buildQuote(lines, { type: "flat", value: 100 })).toEqual({
       originalAmount: 1500,
       discountAmount: 100,
       finalAmount: 1400,
@@ -152,13 +202,24 @@ describe("buildQuote", () => {
     });
   });
 
-  it("has no discount when there is no PLAN line", () => {
+  // Test-series-only cart (no plan): a TEST_SERIES coupon discounts the
+  // whole test-series subtotal — same as the app's test series checkout.
+  it("discounts the test-series subtotal when there is no PLAN line", () => {
     const lines = [{ type: "TS_PACKAGE", amount: 500 }];
     const coupon = { type: "flat", value: 100 };
     expect(buildQuote(lines, coupon)).toEqual({
       originalAmount: 500,
-      discountAmount: 0,
-      finalAmount: 500,
+      discountAmount: 100,
+      finalAmount: 400,
+    });
+  });
+
+  it("applies a percentage coupon to a bundle-only cart", () => {
+    const lines = [{ type: "TS_BUNDLE", amount: 2000 }];
+    expect(buildQuote(lines, { type: "percentage", value: 10 })).toEqual({
+      originalAmount: 2000,
+      discountAmount: 200,
+      finalAmount: 1800,
     });
   });
 });

@@ -13,16 +13,18 @@ const toPositiveInt = (v) => {
  * validation of shape/cardinality only (see checkoutCatalog.resolveCartLines
  * for turning these into priced lines).
  *
- * Public cart = at most 1 NEET plan + (at most 1 test-series package OR the
- * bundle). If the bundle is present, any package item is dropped.
+ * Public cart = at most 1 NEET plan + (any number of distinct test-series
+ * packages OR the bundle) — same choices as the app's TestSeriesUpsellScreen.
+ * If the bundle is present, package items are dropped.
  */
+const MAX_CART_PACKAGES = 50;
 const parseCartItems = (raw) => {
   if (!Array.isArray(raw) || raw.length === 0) {
     throw new CheckoutError(400, "Cart is empty");
   }
 
   let plan = null;
-  let pkg = null;
+  const packageIds = [];
   let hasBundle = false;
 
   for (const rawItem of raw) {
@@ -40,10 +42,10 @@ const parseCartItems = (raw) => {
     } else if (rawItem.type === "TS_PACKAGE") {
       const packageId = toPositiveInt(rawItem.packageId);
       if (packageId == null) throw new CheckoutError(400, "Invalid cart item");
-      if (pkg) {
-        throw new CheckoutError(400, "Cart can only contain one test-series package");
+      if (!packageIds.includes(packageId)) packageIds.push(packageId);
+      if (packageIds.length > MAX_CART_PACKAGES) {
+        throw new CheckoutError(400, "Too many test-series packages in the cart");
       }
-      pkg = { type: "TS_PACKAGE", packageId };
     } else if (rawItem.type === "TS_BUNDLE") {
       hasBundle = true;
     } else {
@@ -55,8 +57,8 @@ const parseCartItems = (raw) => {
   if (plan) items.push(plan);
   if (hasBundle) {
     items.push({ type: "TS_BUNDLE" });
-  } else if (pkg) {
-    items.push(pkg);
+  } else {
+    packageIds.forEach((packageId) => items.push({ type: "TS_PACKAGE", packageId }));
   }
   return items;
 };
@@ -65,14 +67,24 @@ const parseCartItems = (raw) => {
  * Same rules as couponController.validateCoupon, extracted so both the
  * logged-in and guest checkout paths use one source of truth.
  */
-const evaluateCoupon = (coupon, { now = new Date(), usedByUser = 0 } = {}) => {
+/**
+ * Which coupon type a cart accepts: a cart with a NEET plan takes PREMIUM
+ * coupons (on the plan line); a test-series-only cart takes TEST_SERIES
+ * coupons (on its subtotal) — same split as the app.
+ */
+const couponScopeFor = (lines = []) =>
+  lines.some((line) => line.type === "PLAN") ? "PREMIUM" : "TEST_SERIES";
+
+const evaluateCoupon = (coupon, { now = new Date(), usedByUser = 0, scope = "PREMIUM" } = {}) => {
   if (!coupon || !coupon.isActive) {
     return { ok: false, message: "Invalid coupon code" };
   }
-  // Public checkout coupons apply to the plan line; test-series-only
-  // coupons are for the in-app test series checkout.
-  if (coupon.scope === "TEST_SERIES") {
-    return { ok: false, message: "Invalid coupon code" };
+  // Scope must match the cart (old coupons without a scope are PREMIUM).
+  if ((coupon.scope || "PREMIUM") !== scope) {
+    return {
+      ok: false,
+      message: scope === "TEST_SERIES" ? "This coupon is not valid for test series" : "Invalid coupon code",
+    };
   }
   if (coupon.expiresAt && coupon.expiresAt < now) {
     return { ok: false, message: "Coupon expired" };
@@ -96,12 +108,13 @@ const computeDiscount = (coupon, amount) => {
 };
 
 /**
- * Coupons apply to the PLAN line only (same as createCombinedOrder).
+ * The coupon applies to the WHOLE order — plan + test-series add-ons, or a
+ * test-series-only cart — same as the app (createCombinedOrder since
+ * 2026-11-24, and the test series payment screen).
  */
 const buildQuote = (lines, coupon) => {
   const originalAmount = lines.reduce((sum, line) => sum + line.amount, 0);
-  const planLine = lines.find((line) => line.type === "PLAN");
-  const discountAmount = coupon && planLine ? computeDiscount(coupon, planLine.amount) : 0;
+  const discountAmount = coupon ? computeDiscount(coupon, originalAmount) : 0;
   const finalAmount = originalAmount - discountAmount;
   return { originalAmount, discountAmount, finalAmount };
 };
@@ -131,6 +144,7 @@ const buildReceipt = (order) => {
 module.exports = {
   parseCartItems,
   evaluateCoupon,
+  couponScopeFor,
   computeDiscount,
   buildQuote,
   buildReceipt,
