@@ -1,4 +1,5 @@
 const prisma = require("../utils/prisma");
+const { parseAddonPrice } = require("../utils/addonPrice");
 const { loadPlayAccess, TEST_LOCKED } = require("../utils/testSeriesAccess");
 
 
@@ -120,7 +121,7 @@ const getPackageById = async (req, res) => {
 };
 
 const createPackage = async (req, res) => {
-  const { title, description, isActive, isDailyChallenge, price, mrp, physicalPrice, physicalMrp, features, paymentSubtitle } = req.body;
+  const { title, description, isActive, isDailyChallenge, price, mrp, addonPrice, physicalPrice, physicalMrp, features, paymentSubtitle } = req.body;
   if (!title) return res.status(400).json({ message: "Title is required" });
   try {
     // Only one package can be "the" daily challenge package at a time —
@@ -138,6 +139,7 @@ const createPackage = async (req, res) => {
         isDailyChallenge: isDailyChallenge === true,
         price: Number(price) || 0,
         mrp: mrp != null ? Number(mrp) : null,
+        addonPrice: parseAddonPrice(addonPrice),
         physicalPrice: physicalPrice != null && physicalPrice !== "" ? Number(physicalPrice) : null,
         physicalMrp: physicalMrp != null && physicalMrp !== "" ? Number(physicalMrp) : null,
         features: features != null ? (Array.isArray(features) ? features : JSON.parse(features)) : null,
@@ -153,7 +155,7 @@ const createPackage = async (req, res) => {
 
 const updatePackage = async (req, res) => {
   const { id } = req.params;
-  const { title, description, isActive, isDailyChallenge, price, mrp, physicalPrice, physicalMrp, features, paymentSubtitle, bannerImages } = req.body;
+  const { title, description, isActive, isDailyChallenge, price, mrp, addonPrice, physicalPrice, physicalMrp, features, paymentSubtitle, bannerImages } = req.body;
   console.log("updatePackage body:", JSON.stringify(req.body));
   try {
     const dailyChallengeValue = isDailyChallenge !== undefined ? (isDailyChallenge === true || isDailyChallenge === 'true') : undefined;
@@ -173,6 +175,7 @@ const updatePackage = async (req, res) => {
       isDailyChallenge: dailyChallengeValue,
       price: price != null ? Number(price) : undefined,
       mrp: mrp != null ? Number(mrp) : null,
+      addonPrice: addonPrice !== undefined ? parseAddonPrice(addonPrice) : undefined,
       physicalPrice: physicalPrice != null && physicalPrice !== "" ? Number(physicalPrice) : null,
       physicalMrp: physicalMrp != null && physicalMrp !== "" ? Number(physicalMrp) : null,
       features: features !== undefined ? (features == null ? null : Array.isArray(features) ? features : JSON.parse(features)) : undefined,

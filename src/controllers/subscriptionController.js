@@ -1,5 +1,6 @@
 const prisma = require("../utils/prisma");
 const { trialDaysFrom } = require("../utils/trialDays");
+const { testSeriesPrice } = require("../utils/addonPrice");
 
 
 const crypto = require("crypto");
@@ -335,6 +336,7 @@ exports.createCombinedOrder = async (req, res) => {
     if (!premiumAmount) return res.status(400).json({ message: "Invalid plan" });
 
     // ── Test series prices (individual packages OR bundle) ──
+    // Bought together with Premium, so each uses its add-on price if set.
     let testSeriesTotal = 0;
     let testSeriesBreakdown = [];
 
@@ -342,18 +344,16 @@ exports.createCombinedOrder = async (req, res) => {
       const bundle = await prisma.testseriesbundle.findFirst({
         where: { isActive: true },
         orderBy: { createdAt: "desc" },
-        select: { price: true, label: true },
       });
       if (bundle) {
-        testSeriesTotal = bundle.price;
-        testSeriesBreakdown = [{ id: "bundle", title: bundle.label || "All Tests Bundle", price: bundle.price }];
+        testSeriesTotal = testSeriesPrice(bundle, true);
+        testSeriesBreakdown = [{ id: "bundle", title: bundle.label || "All Tests Bundle", price: testSeriesTotal }];
       }
     } else if (testPackageIds.length > 0) {
       const packages = await prisma.testseriespackage.findMany({
         where: { id: { in: testPackageIds.map(Number) }, isActive: true },
-        select: { id: true, title: true, price: true },
       });
-      testSeriesBreakdown = packages.map(p => ({ id: p.id, title: p.title, price: p.price }));
+      testSeriesBreakdown = packages.map(p => ({ id: p.id, title: p.title, price: testSeriesPrice(p, true) }));
       testSeriesTotal = testSeriesBreakdown.reduce((sum, p) => sum + p.price, 0);
     }
 
@@ -467,7 +467,7 @@ exports.verifyCombinedPayment = async (req, res) => {
           userId,
           orderId,
           paymentId,
-          amount: bundleConfig?.price ?? 0,
+          amount: bundleConfig ? testSeriesPrice(bundleConfig, true) : 0,
         });
       } catch (e) {
         if (e.code !== "P2002") throw e;

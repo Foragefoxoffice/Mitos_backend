@@ -765,6 +765,9 @@ model testseriespackage {
   isDailyChallenge Boolean              @default(false)
   price            Int                  @default(0)
   mrp              Int?
+  /// Cheaper price when bought in the same checkout as a Premium plan
+  /// (null/0 = no add-on discount, normal price applies).
+  addonPrice       Int?
   physicalPrice    Int?
   physicalMrp      Int?
   features         Json?
@@ -907,6 +910,8 @@ model testseriesbundle {
   id              Int       @id @default(autoincrement())
   price           Int
   mrp             Int?
+  /// Cheaper price when bought with a Premium plan (null/0 = normal price).
+  addonPrice      Int?
   physicalPrice   Int?
   physicalMrp     Int?
   label           String?

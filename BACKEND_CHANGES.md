@@ -2,6 +2,20 @@
 
 Running notes of changes made to files in this `backend/` directory. Newest entries at the top.
 
+## 2026-12-12 — Razorpay secret updated (local .env)
+
+- `.env`: `RAZORPAY_KEY_SECRET` replaced with the new secret the user supplied (key id unchanged, `rzp_live_RrtkrDEqatjTYE`). Verified against Razorpay API (GET /v1/orders → 200). **Prod server `.env` must be updated by hand** and the server restarted (`pm2 restart`) — `.env` isn't in git.
+
+## 2026-12-11 — Test series "add-on price" when bought with a Premium plan
+
+- `prisma/schema.prisma` + migration `20261211000000_add_testseries_addon_price`: nullable `addonPrice Int?` on `testseriespackage` and `testseriesbundle`. **APPLIED to prod DB 2026-12-12** (from local, `migrate deploy`; 8 packages + 1 bundle, all addonPrice null). **Run `prisma migrate deploy` before restarting the server** (deploy.sh already does) — a fresh Prisma Client against a DB without the column would fail every test series read.
+- `src/utils/addonPrice.js` (+ test): `testSeriesPrice(row, withPlan)` → `addonPrice` when bought with a plan and it's set and lower than `price`, else `price`. `parseAddonPrice` for admin input (blank/0 → null).
+- `src/services/checkoutCatalog.js`: catalog exposes `addonPrice` for packages + bundle; `resolveCartLines` charges the add-on price for TS lines when the cart also has a PLAN. Test-series-only carts unchanged.
+- `src/controllers/subscriptionController.js`: `createCombinedOrder` (app Premium + test series) charges add-on prices; `verifyCombinedPayment` records the bundle at its add-on price.
+- `src/controllers/testSeriesController.js` (create/update package) and `testSeriesPaymentController.js` (`upsertBundleConfig`): save `addonPrice`. updatePackage leaves it untouched when not sent.
+- Standalone test series purchases (`testSeriesPaymentController` TS orders) unchanged — always the normal price.
+- Tests: full jest 354/354 (+7), all routes load, `server.js` boots.
+
 ## 2026-12-03 (2) — Public checkout: several test-series add-ons + coupon on the whole order (app parity)
 
 - `src/services/checkoutPricing.js`:

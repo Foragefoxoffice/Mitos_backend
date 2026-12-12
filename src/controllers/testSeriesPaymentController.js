@@ -1,4 +1,5 @@
 const prisma = require("../utils/prisma");
+const { parseAddonPrice } = require("../utils/addonPrice");
 const Razorpay = require("razorpay");
 const crypto = require("crypto");
 const grants = require("../services/purchaseGrants");
@@ -236,7 +237,7 @@ exports.getBundlePrice = async (req, res) => {
 
 // ─── Admin: Upsert Bundle Config ──────────────────────────────────────────────
 exports.upsertBundleConfig = async (req, res) => {
-  const { price, mrp, physicalPrice, physicalMrp, label, isActive, title, features, paymentSubtitle, premiumExpiry } = req.body;
+  const { price, mrp, addonPrice, physicalPrice, physicalMrp, label, isActive, title, features, paymentSubtitle, premiumExpiry } = req.body;
   if (!price || isNaN(Number(price))) {
     return res.status(400).json({ message: "price is required" });
   }
@@ -248,6 +249,7 @@ exports.upsertBundleConfig = async (req, res) => {
     const bundleData = {
       price: Number(price),
       mrp: mrp != null && mrp !== "" ? Number(mrp) : null,
+      addonPrice: parseAddonPrice(addonPrice),
       physicalPrice: physicalPrice != null && physicalPrice !== "" ? Number(physicalPrice) : null,
       physicalMrp: physicalMrp != null && physicalMrp !== "" ? Number(physicalMrp) : null,
       label: label || null,

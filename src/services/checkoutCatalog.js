@@ -1,4 +1,5 @@
 const { CheckoutError } = require("./checkoutError");
+const { testSeriesPrice } = require("../utils/addonPrice");
 
 /**
  * Everything the public /plans and /test-series pages need to render, in
@@ -54,6 +55,8 @@ const loadCatalog = async (db) => {
       description: pkg.description,
       price: pkg.price,
       mrp: pkg.mrp,
+      // Price when added to a Premium plan checkout (null = same as price).
+      addonPrice: testSeriesPrice(pkg, true) < pkg.price ? testSeriesPrice(pkg, true) : null,
       features: pkg.features,
       paymentSubtitle: pkg.paymentSubtitle,
       bannerImage: pkg.bannerImage,
@@ -63,6 +66,7 @@ const loadCatalog = async (db) => {
       ? {
           price: bundle.price,
           mrp: bundle.mrp,
+          addonPrice: testSeriesPrice(bundle, true) < bundle.price ? testSeriesPrice(bundle, true) : null,
           title: bundle.title,
           label: bundle.label,
           features: bundle.features,
@@ -104,6 +108,8 @@ const loadPackageDetail = async (db, id) => {
  */
 const resolveCartLines = async (db, items) => {
   const lines = [];
+  // Test series bought together with a Premium plan get their add-on price.
+  const withPlan = (items || []).some((i) => i.type === "PLAN");
   for (const item of items) {
     if (item.type === "PLAN") {
       const price = await db.neetplanprice.findUnique({
@@ -137,7 +143,7 @@ const resolveCartLines = async (db, items) => {
         type: "TS_PACKAGE",
         packageId: pkg.id,
         title: pkg.title,
-        amount: pkg.price,
+        amount: testSeriesPrice(pkg, withPlan),
       });
     } else if (item.type === "TS_BUNDLE") {
       const bundle = await db.testseriesbundle.findFirst({
@@ -151,7 +157,7 @@ const resolveCartLines = async (db, items) => {
         type: "TS_BUNDLE",
         bundleId: bundle.id,
         title: bundle.title || bundle.label || "All Tests Bundle",
-        amount: bundle.price,
+        amount: testSeriesPrice(bundle, withPlan),
       });
     }
   }
