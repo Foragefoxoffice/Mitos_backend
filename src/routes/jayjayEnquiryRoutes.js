@@ -5,6 +5,15 @@ const nodemailer = require("nodemailer");
 const router = express.Router();
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
 const ADMIN_EMAIL = "arunkumarddd12@gmail.com";
+const SMTP_CONFIG = {
+  host: "smtp.gmail.com",
+  port: 587,
+  secure: false,
+  auth: {
+    user: "forgefoxoffice@gmail.com",
+    pass: "rirh pset plvr lhkc".replace(/\s/g, ""),
+  },
+};
 
 router.post("/", limiter, async (req, res) => {
   const { type, name, company, email, phone, country, category, message } = req.body || {};
@@ -17,24 +26,15 @@ router.post("/", limiter, async (req, res) => {
   if (!fields.name || !fields.email || !fields.message || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email)) {
     return res.status(400).json({ ok: false, error: "Please provide a valid name, email, and message." });
   }
-  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    console.error("Enquiry email unavailable: SMTP environment is incomplete");
-    return res.status(503).json({ ok: false, error: "Email service is not configured." });
-  }
   try {
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT || 587),
-      secure: Number(process.env.SMTP_PORT || 587) === 465,
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-    });
+    const transporter = nodemailer.createTransport(SMTP_CONFIG);
     const text = [
       `Enquiry type: ${fields.type}`, `Name: ${fields.name}`, `Company: ${fields.company}`,
       `Email: ${fields.email}`, `Phone: ${fields.phone}`, `Country: ${fields.country}`,
       `Product category: ${fields.category}`, "", "Message:", fields.message,
     ].join("\n");
     await transporter.sendMail({
-      from: `Jay Jay Agencies Website <${process.env.SMTP_USER}>`,
+      from: `Jay Jay Agencies Website <${SMTP_CONFIG.auth.user}>`,
       to: ADMIN_EMAIL,
       replyTo: fields.email,
       subject: `Website enquiry: ${fields.type || "General"} — ${fields.company || fields.name}`,
