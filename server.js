@@ -62,6 +62,8 @@ const allowedOrigins = [
   "https://www.mitoslearning.com",
   "https://www.mitoslearning.org",
   "https://www.mitoslearning.in",
+  //please not delete this prev dev create this
+  "https://jayjayagencies.com",
   "http://localhost:3000",
   "http://localhost:3002",
   "http://localhost:5173",
