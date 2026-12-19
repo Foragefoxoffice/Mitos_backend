@@ -4,7 +4,7 @@ const nodemailer = require("nodemailer");
 
 const router = express.Router();
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
-const ADMIN_EMAIL = "arunkumarddd12@gmail.com";
+const ADMIN_EMAIL = "jawasor@gmail.com";
 const SMTP_CONFIG = {
   host: "smtp.gmail.com",
   port: 587,
