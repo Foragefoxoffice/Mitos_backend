@@ -225,6 +225,7 @@ app.use("/api/neet-plans", neetPlanRoutes);
 app.use("/api/error-book", errorBookRoutes);
 app.use("/api/test-series", testSeriesRoutes);
 app.use("/api/public/checkout", publicCheckoutRoutes);
+app.use("/api/public/jayjay-enquiry", require("./src/routes/jayjayEnquiryRoutes"));
 app.use("/api/subscription-features", subscriptionFeatureRoutes);
 app.use("/api/settings", require("./src/routes/settingRoutes"));
 app.use("/api/ai", aiRoutes);
